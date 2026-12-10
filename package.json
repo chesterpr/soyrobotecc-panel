@@ -1,0 +1,1 @@
+{"name": "soyrobotecc-panel", "version": "1.0.0", "description": "Panel SoyRobotecc: crea usuarios con token, acceso por enlace que caduca, y redirige a Plex ya logueado.", "main": "server.js", "scripts": {"start": "node server.js"}, "engines": {"node": ">=18"}}
