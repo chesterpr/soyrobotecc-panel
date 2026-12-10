@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoyRobotecc — Panel</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#0f172a;color:#e5e7eb;line-height:1.6;font-size:18px}
+header{background:#111827;padding:24px 20px;text-align:center;border-bottom:4px solid #dc2626}
+h1{margin:0;color:#fff;font-size:34px}
+h2{color:#fff;font-size:24px}
+main{max-width:960px;margin:0 auto;padding:20px}
+section{background:#1e293b;border-radius:12px;padding:22px;margin:18px 0}
+label{display:block;margin:12px 0 4px;font-weight:bold}
+input{width:100%;padding:13px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:18px;box-sizing:border-box}
+button{background:#dc2626;color:#fff;border:0;padding:13px 20px;border-radius:10px;font-size:18px;font-weight:bold;cursor:pointer;margin:8px 8px 8px 0}
+button.green{background:#16a34a}
+button.gray{background:#475569}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{border-bottom:1px solid #475569;padding:10px;text-align:left;vertical-align:top}
+code{word-break:break-all;background:#0f172a;padding:4px 6px;border-radius:6px}
+small{color:#94a3b8}
+.msg{font-weight:bold}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>SoyRobotecc — Panel</h1><p>Panel con servidor y base de datos. Crea usuarios, token y acceso a tu servidor Plex.</p></header>
+<main>
+<section id="loginBox">
+<h2>Entrar al panel</h2>
+<p>Usuario: <strong>admin</strong><br><small>Usa la contraseña de admin que configuraste en el servidor. No la compartas.</small></p>
+<label for="loginUser">Usuario</label><input id="loginUser" value="admin" autocomplete="username">
+<label for="loginPass">Contraseña</label><input id="loginPass" type="password" value="" autocomplete="current-password" placeholder="Tu contraseña">
+<br><button onclick="login()">Entrar</button>
+<p class="msg" id="loginMsg"></p>
+</section>
+<div id="panelBox" class="hidden">
+<section>
+<h2>1. Mi servidor Plex</h2>
+<p>Pon aquí la dirección de tu servidor Plex y, si lo tienes, tu token de Plex. Sin estos datos el enlace de acceso se crea con un marcador y no conecta a tu Plex real.</p>
+<label for="plexUrl">URL de tu servidor Plex</label>
+<input id="plexUrl" placeholder="Ejemplo: http://192.168.1.10:32400">
+<label for="plexToken">Token de Plex (opcional, solo si tu Plex lo pide)</label>
+<input id="plexToken" placeholder="Pega aquí tu token de Plex, si lo tienes">
+<br><button class="green" onclick="saveSettings()">Guardar servidor Plex</button>
+<button class="gray" onclick="logout()">Salir</button>
+<p class="msg" id="settingsMsg"></p>
+</section>
+<section>
+<h2>2. Crear usuario</h2>
+<label for="newUser">Nombre de usuario</label><input id="newUser" placeholder="Ejemplo: Cliente01">
+<label for="newPass">Contraseña (vacía = se genera sola)</label><input id="newPass" placeholder="Escribe una o déjala vacía">
+<button class="gray" onclick="genPass()">Generar contraseña</button>
+<label for="newExp">Fecha de expiración</label><input id="newExp" type="date">
+<label for="newConn">Conexiones</label><input id="newConn" type="number" value="2" min="1" max="10">
+<label for="newProf">Perfiles</label><input id="newProf" type="number" value="2" min="1" max="10">
+<p><label><input type="checkbox" id="newAdult" style="width:auto"> Adultos</label><br>
+<label><input type="checkbox" id="newDemo" style="width:auto"> Demo</label></p>
+<button class="green" onclick="createUser()">Crear usuario y token</button>
+<p class="msg" id="createMsg"></p>
+<p id="createdInfo"></p>
+</section>
+<section>
+<h2>3. Clientes</h2>
+<p id="countMsg">0 clientes</p>
+<table><thead><tr><th>Usuario</th><th>Token</th><th>Expira</th><th>Acceso</th><th></th></tr></thead><tbody id="userTable"></tbody></table>
+<p><small>Los usuarios se guardan en la base de datos del servidor (db.json), no solo en tu navegador. Por eso se ven igual desde cualquier dispositivo que entre a este panel.</small></p>
+</section>
+<section>
+<h2>Contenido</h2>
+<p>Eventos Deportivos · Canales · Películas · Series</p>
+<p><small>El contenido lo sirve tu servidor Plex. Este panel solo crea el acceso; no copia tus películas ni tus canales.</small></p>
+</section>
+</div>
+</main>
+<script>
+let token = sessionStorage.getItem('soyrobotecc_session') || '';
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } }, opts || {}));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+  return data;
+}
+function showPanel() {
+  document.getElementById('loginBox').classList.add('hidden');
+  document.getElementById('panelBox').classList.remove('hidden');
+  loadSettings(); loadUsers();
+}
+if (token) showPanel();
+async function login() {
+  try {
+    const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: document.getElementById('loginUser').value.trim(), password: document.getElementById('loginPass').value }) });
+    token = data.token; sessionStorage.setItem('soyrobotecc_session', token);
+    document.getElementById('loginMsg').textContent = '';
+    showPanel();
+  } catch (e) { document.getElementById('loginMsg').textContent = e.message; }
+}
+function logout() { token = ''; sessionStorage.removeItem('soyrobotecc_session'); document.getElementById('panelBox').classList.add('hidden'); document.getElementById('loginBox').classList.remove('hidden'); }
+async function loadSettings() {
+  try { const d = await api('/api/settings'); document.getElementById('plexUrl').value = d.settings.plexUrl || ''; document.getElementById('plexToken').value = d.settings.plexToken || ''; } catch (e) {}
+}
+async function saveSettings() {
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ plexUrl: document.getElementById('plexUrl').value.trim(), plexToken: document.getElementById('plexToken').value.trim() }) });
+    document.getElementById('settingsMsg').textContent = 'Servidor Plex guardado en el servidor.';
+    loadUsers();
+  } catch (e) { document.getElementById('settingsMsg').textContent = e.message; }
+}
+function genPass() {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let p = '';
+  const a = new Uint8Array(12); crypto.getRandomValues(a); for (const b of a) p += c[b % c.length];
+  document.getElementById('newPass').value = p;
+}
+async function createUser() {
+  try {
+    const d = await api('/api/users', { method: 'POST', body: JSON.stringify({ username: document.getElementById('newUser').value.trim(), password: document.getElementById('newPass').value.trim(), expiration: document.getElementById('newExp').value, connections: document.getElementById('newConn').value, profiles: document.getElementById('newProf').value, adult: document.getElementById('newAdult').checked, demo: document.getElementById('newDemo').checked }) });
+    document.getElementById('createMsg').textContent = 'Usuario creado con token.';
+    document.getElementById('createdInfo').innerHTML = 'Usuario: <strong>' + d.user.username + '</strong><br>Contraseña (guárdala ahora, solo se muestra una vez): <code>' + d.user.password + '</code><br>Token: <code>' + d.user.token + '</code>';
+    document.getElementById('newUser').value = ''; document.getElementById('newPass').value = '';
+    loadUsers();
+  } catch (e) { document.getElementById('createMsg').textContent = e.message; }
+}
+async function loadUsers() {
+  try {
+    const d = await api('/api/users');
+    document.getElementById('countMsg').textContent = d.users.length + ' clientes';
+    const tb = document.getElementById('userTable'); tb.innerHTML = '';
+    for (const u of d.users) {
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td'); td1.innerHTML = '<strong></strong><br><small>' + (u.demo ? 'Demo · ' : '') + (u.adult ? 'Adultos' : '') + '</small>'; td1.querySelector('strong').textContent = u.username;
+      const td2 = document.createElement('td'); const c2 = document.createElement('code'); c2.textContent = u.token; td2.appendChild(c2);
+      const td3 = document.createElement('td'); td3.innerHTML = (u.expiration || '—') + '<br><small>' + u.connections + ' conexiones · ' + u.profiles + ' perfiles</small>';
+      const td4 = document.createElement('td'); const b = document.createElement('button'); b.className = 'green'; b.textContent = 'Copiar acceso'; b.onclick = () => copyAccess(u.username); td4.appendChild(b);
+      const td5 = document.createElement('td'); const del = document.createElement('button'); del.textContent = 'Borrar'; del.onclick = () => deleteUser(u.username); td5.appendChild(del);
+      tr.append(td1, td2, td3, td4, td5); tb.appendChild(tr);
+    }
+  } catch (e) { if (e.message.includes('sesión')) logout(); }
+}
+async function copyAccess(username) {
+  try {
+    const d = await api('/api/access/' + encodeURIComponent(username));
+    const link = d.gatewayUrl ? (window.location.origin + d.gatewayUrl) : d.accessUrl;
+    await navigator.clipboard.writeText(link);
+    alert('Enlace de acceso copiado para ' + username + '. Este enlace pasa por tu panel: si caduca o borras el usuario, deja de funcionar.' + (d.plexConfigured ? '' : ' Ojo: todavía no has puesto tu URL de Plex.'));
+  } catch (e) { alert(e.message); }
+}
+async function deleteUser(username) {
+  if (!confirm('¿Borrar el usuario ' + username + '?')) return;
+  try { await api('/api/users/' + encodeURIComponent(username), { method: 'DELETE' }); loadUsers(); } catch (e) { alert(e.message); }
+}
+</script>
+</body>
+</html>
