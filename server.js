@@ -7,7 +7,7 @@ const { URL } = require('url');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const DB_PATH = path.join(__dirname, 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-function defaultDb() { return { admin: { username: 'admin', passwordHash: 'REEMPLAZAR_POR_HASH_SHA256_DE_TU_NUEVA_CONTRASENA' }, settings: { plexUrl: '', plexToken: '' }, users: [] }; }
+function defaultDb() { return { admin: { username: 'admin', passwordHash: '695d0775c7b864538819cf093d4ce6e783f275a74ef893fb6d57498bcf987516' }, settings: { plexUrl: '', plexToken: '' }, users: [] }; }
 function loadDb() { try { return JSON.parse(fs.readFileSync(DB_PATH, 'utf8')); } catch (e) { const db = defaultDb(); saveDb(db); return db; } }
 function saveDb(db) { const tmp = DB_PATH + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8'); fs.renameSync(tmp, DB_PATH); }
 function hashPassword(pw) { return crypto.createHash('sha256').update(String(pw)).digest('hex'); }
